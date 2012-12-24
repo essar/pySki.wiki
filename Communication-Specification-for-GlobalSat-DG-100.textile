@@ -1,0 +1,339 @@
+h1. Communication Specification for GlobalSat DG 100
+
+*Model:* DG-100
+ *Product:* GPS data logger
+
+h3. Revision History
+
+|Version|Change History|Issue Date|Remark|
+|0.1|Initiation|Jan 30, 2007|Preliminary|
+|0.1a|Corrections|March 7, 2008|Unofficial|
+n.b. This version of the spec is unofficial - I have added PK's notes and added the 'mouse mode' commands.
+
+h2. The Format of communication between PC software and DG 100
+
+h2. General Format & Rules
+
+h3. 1.1 For Sending Format 
+
+The general format of communication sent to DG 100 is:
+
+|Start Sequence|Payload Length|Payload Message|Checksum|End Sequence|
+|0xA0,0xA2|Two-bytes|Up to 1023|Two-bytes|0xB0,0xB3|
+
+h3. 1.2 For Returning Format 
+
+The general format of communication received from DG 100 is:
+
+|Start Sequence|Payload Length|Payload Message|Checksum|End Sequence|
+|0xA0,0xA2|Two-bytes|Up to 1023|Two-bytes|0xB0,0xB3|
+
+Note:
+* The spec. states that the end sequence for the return is: 0x0D,0x00, however it is in fact 0xB0, 0xB3
+All information from/to DG100 is Big-Endian.
+
+The information exchanged between PC software and DG 100 is located in the PAYLOAD field. For RETURNED COMMAND, the length of PAYLOAD is ignored.
+
+h3. 1.3 How to calculate checksum 
+
+Assume PAYLOAD is an array that is transmitted, and PAYLOAD_LEN is the length of this array:
+@checksum = PAYLOAD[0];
+for (i = 1; i < PAYLOAD_LEN; i ++) {
+    checksum = checksum + PAYLOAD[i];
+}
+checksum = checksum & (1 << 15 - 1);@
+
+ Note:
+* The last line of the checksum function masks bit 15 (i.e. the most significant bit in the checksum.) This means that the checksum will never be larger than 32767 (decimal.)
+
+h3. 1.4 Payload Format
+ 
+The exchange data format used in DG is:
+
+|Command ID|Parameter|
+|One-byte|n-bytes value|
+
+h2. Communication Interface
+
+h3. 2.1 Get Configuration
+
+Send Command
+
+|Command ID|Parameter|
+|0xB7|None|
+
+Return Value
+
+|Command ID|Parameter|
+|0xB7|44-bytes value|
+
+Parameter description:
+
+|Information Type|Byte 0|
+|Speed Threshold Flag|Byte 1|
+|Speed Threshold|Byte 2-byte 5|
+|Distance Threshold flag|Byte 6|
+|Distance Threshold|Byte 7-byte 10|
+|Time Interval 1|Byte 11-byte 14|
+|Time Interval 2|Byte 15-byte 18|
+|Time Interval 3|Byte 19-byte 22|
+|Not used|Byte 23|
+|Not used|Byte 24|
+|Interval by time1/distance1 flag|Byte 25|
+|Interval by time2/distance2 flag|Byte 26|
+|Interval by time3/distance3 flag|Byte 27|
+|Interval by distance1|Byte 28-byte 31|
+|Interval by distance2|Byte 32-byte 35|
+|Interval by distance3|Byte 36-byte 39|
+|Not used|Byte 40|
+|Memory usage|Byte 41|
+|Not used|Byte 42|
+|Not used|Byte 43|
+
+Notes:
+* The unit of time is seconds.
+* The unit of distance is meter.
+* PK NOTE : both are * 1000;
+* The value of flag: 0 is DISABLE, 1 is ENABLE.
+* PK NOTE : 0 is time interval 1 is Distance interval
+* Information type: 0: position only, 1: position, speed and date/time, 2: position, speed, date/time and altitude.
+* PK NOTE : Memory usage is in fact percentage of free memory
+* PK SAMPLE: A0A2 0035 B7 02 00 00000000 00 00000000 00007530 00002710 000003E8 00 00 00 00 00 00000000 00000000 00000000 00 5D 01 01 03CD B0B3 
+
+h3. 2.2 Set Configuration
+
+Send Command
+
+|Command ID|Parameter|
+|0xB8|41-bytes value|
+
+Return Value
+
+|Command ID|Parameter|
+|0xB7 or 0xB8|4-bytes value|
+
+Send Parameter description:
+
+|Information Type|Byte 0|
+|Speed Threshold Flag|Byte 1|
+|Speed Threshold|Byte 2-byte 5|
+|Distance Threshold Flag|Byte 6|
+|Distance Threshold|Byte 7-byte 10|
+|Time Interval 1|Byte 11-byte 14|
+|Time Interval 2|Byte 15-byte 18|
+|Time Interval 3|Byte 19-byte 22|
+|Not used|Byte 23|
+|Not used|Byte 24|
+|Interval by time1/distance1 flag|Byte 25|
+|Interval by time2/distance2 flag|Byte 26|
+|Interval by time3/distance3 flag|Byte 27|
+|Interval by distance1|Byte 28-byte 31|
+|Interval by distance2|Byte 32-byte 35|
+|Interval by distance3|Byte 36-byte 35|
+|Not used, set to 0x01|Byte 40|
+
+Return Parameter description:
+
+|Result|Byte 0-byte 3|
+
+Notes:
+* PK NOTE : Byte40 should be set to 0, not 1
+* PK NOTE : return commandID was always B7 for me
+* If it is OK, result = 1.
+
+h3. 2.3 Get Track file header
+
+Send Command
+
+|Command ID|Parameter|
+|0xBB|2-bytes value|
+
+Return Value
+
+|Command ID|Parameter|
+|0xBB|(12*N+4)-bytes value|
+
+Send Parameter description:
+
+|The index of the first train file in this iteration|
+|Byte 0-byte 1|
+
+Return Parameter description:
+
+|The number of track file headers returned (N)|Byte 0-byte 1|
+|The index of the next track can be got|Byte 2-byte 3|
+|The track file header|Byte 4-byte(12*N+3)|
+
+Notes:
+* N is the number of track file headers
+* Continue call the function until N = 0.
+* The index of the first track file is the index of the next track file returned in last iteration.
+* The index of the first track file is 0 in the first iteration.
+* PK SAMPLE: @ BB 0004 00040002EBC4000384070000 0000000162500003AB170000 0001000167E60003AB170000 00020001AFC70003AB170000 0003EBE70D00 @
+
+h3. 2.4 Get a track file
+
+Send Command
+
+|Command ID|Parameter|
+|0xB5|2-bytes value|
+
+Return Value
+
+|Command ID|Parameter|
+|0xB5|1024-bytes value|
+
+Send Parameter description:
+
+|The index of the track file|
+|Byte 0-byte 1|
+
+Return Parameter description:
+
+|Track file|
+|Byte 0-byte 1023|
+
+Notes:
+*  The track file is return in two sessions, so the two sessions should be combined together to parse data.
+*  The End sequence for this command is 6-bytes values.
+*  Parse track records in a track file:
+** Get the parameter(1023-bytes value) from two sessions
+** Strip the GPS information from the parameter(1024-bytes value, byte0-byte1023)
+** Combine two 1024-bytes value then parse GPS information:
+
+The format of a track file will like as:
+
+|Track record 1|Byte 0 - byte31|
+|Track record 2|Byte 32-byte M|
+|Track record 3|Byte M-byte 2047|
+|...|...|
+|Track record n|	|
+
+The format of the first track record must be FORMAT C (32 bytes). The format of other track records in this track file is decided by the field "STYLE" of the first track record. There are three formats for storing track records:
+
+*a) Position only(8 bytes):*
+
+|Latitude|Byte 0-byte 3|
+|Longitude|Byte 4-byte 7|
+
+*b) Position, date/time and speed(20 bytes):*
+
+|Latitude|Byte 0-byte 3|
+|Longitude|Byte 4-byte 7|
+|UTime|Byte 8-byte 11|
+|UDate|Byte 12-byte 15|
+|Speed|Byte 16-byte 19|
+
+*c) Position, date/time, speed and altitude(32 bytes):*
+
+|Latitude|Byte 0-byte 3|
+|Longitude|Byte 4-byte 7|
+|UTime|Byte 8-byte 11|
+|UDate|Byte 12-byte 15|
+|Speed|Byte 16-byte 19|
+|Altitude|Byte 20-byte 23|
+|Not Used|Byte 24-byte 27|
+|Style|Byte 28-byte 31|
+
+The format of all fields are described as following, and the type of all fields are number.
+Latitude : ddmmmmm, N/S indicator: N: if this field > 0, S: if this field < 0
+Longitude: dddmmmmm, E/W indicator: E: if this field > 0, W: if this field > 0
+UTime: hhmmss
+UDate: ddmmyy
+Speed: (km/hour) * 100
+Altitude: (meter) * 10000
+Style: 0: Position only, 1: Position, date/time and speed, 2: Position, date/time, speed and altitude
+
+Example:  How the get the track record? 
+The raw data (HEX format) is like this: it is FORMAT C @0026239B00B95F380001B2070001D97600000000000000000000000100000002 @
+
+So parsing:@(0026239B)(00B95F38)(0001B1A1)(0001D912)(00000064)(00006400)(00000001)(00000002)@
+
+|field|hex|decimal|human|
+|Latitude|0x0026239B|2499483|24°99.483|
+|Longitude|0x00B95F38|12148536|121°48.536|
+|UTime|0x0001B1A1|111009|11:10:09 (hour:minute:second)|
+|UDate|0x0001D912|121106|2006/11/12|
+|Speed|0x00000064|100|1 (km/hour)|
+|Altitude|0x00006400|25600|2.56 meters|
+|Style|0x00000002|2|Format C|
+
+h3. 2.5 Delete All track files
+
+Send Command
+
+|Command ID|Parameter|
+|0xBA|0xFF,0xFF|
+
+Return Value
+
+|Command ID|Parameter|
+|0xBA|4-bytes value|
+
+Return Parameter
+
+|Result|Byte 0-byte 3|
+
+Notes:
+*  If Result = 1, it is OK. 
+
+h3. 2.6 Get the ID of DG
+
+Send Command
+
+|Command ID|Parameter|
+|0xBF|None|
+
+Return Value
+
+|Command ID|Parameter|
+|0xBF|8-bytes value|
+
+Return Parameter
+
+|ID of DG100|Byte 0-byte7|
+
+h3. 2.7 Set the ID of DG
+
+Send Command
+
+|Command ID|Parameter|
+|0xC0|8-bytes value|
+
+Return Value
+
+|Command ID|Parameter|
+|0xC0|4-bytes value|
+
+Return Parameter
+
+|Result|Byte 0-byte 3|
+
+Notes:
+* One byte represents a digit(0-9), so there 8 bytes for 8 digits.
+* If the result = 1, then the save action is OK
+
+h3. 2.8 Putting the DG-100 into 'mouse mode'
+
+Send Command
+
+|Command ID|Parameter|
+|0xBC|2 byte value|
+
+Return Value
+
+|Command ID|Parameter|
+|0xBC|2-bytes value|
+
+Send Parameter description
+
+|Toggle|Byte 0-byte 1|
+
+Return Parameter
+
+|Result|Byte 0-byte 1|
+
+Notes:
+* Mouse mode is when the device becomes a basic GPS receiver. It will start streaming live NMEA data to the PC.
+* To start mouse mode pass 0x01 as the parameter. To exit mouse mode pass 0x00.
+* The device will return 0x0D for both cases.
