@@ -1,0 +1,158 @@
+<pre><code>
+var pointX = [50.0, 200.0, 300.0, 420.0];
+var pointY = [50.0, 150.0, 400.0, 420.0];
+var speeds = [5.0, 5.0, 5.0, 5.0];
+
+var pointX = [50.0, 200.0, 220.0, 260.0, 300.0, 420.0];
+var pointY = [50.0, 150.0, 280.0, 350.0, 400.0, 420.0];
+var speeds = [2.0, 5.0, 10.0, 15.0, 5.0, 2.0];
+
+var pointY = [50.0, 150.0, 280.0, 350.0, 400.0, 380.0];
+
+var pointX = [50.0, 200.0, 220.0, 260.0, 300.0, 420.0, 430.0, 400.0, 380.0];
+var pointY = [50.0, 150.0, 280.0, 350.0, 400.0, 380.0, 300.0, 250.0, 200.0];
+var speeds = [2.0, 5.0, 10.0, 15.0, 5.0, 2.0, 5.0, 8.0, 12.0];
+
+
+function calcDistance(x1, y1, x2, y2) {
+  var xd = x2 - x1;
+  var yd = y2 - y1;
+  return Math.sqrt((xd * xd) + (yd * yd));
+}
+
+/** Calculates angle of curve tangent for placement of control points.
+ */
+function calcTheta(index) {
+  var t = 0.0;
+  if(index <= 0) { // First point
+    t = Math.atan((pointY[index + 1] - pointY[0]) / (pointX[index + 1] - pointX[0])); // Angle of line formed of this point and next point
+    if(pointX[index + 1] < pointX[index]) {
+      t = t - Math.PI;
+    }
+  }
+  else if(index >= (pointX.length - 1)) { // Last point
+    t = Math.atan((pointY[index] - pointY[index - 1]) / (pointX[index] - pointX[index - 1])); // Angle of line formed of this point and previous point
+    if(pointX[index] < pointX[index - 1]) {
+      t = t - Math.PI;
+    }
+  }
+  else {
+    t = Math.atan((pointY[index + 1] - pointY[index - 1]) / (pointX[index + 1] - pointX[index - 1])); // Angle of line formed of points either side of indexed point
+    if(pointX[index + 1] < pointX[index - 1]) {
+      t = t - Math.PI;
+    }
+  }
+  return t;
+}
+
+
+/** Standard function used in identifying points on curve.
+ */
+function cubicN(t, a, b, c, d) {
+  var t2 = (t * t);
+  var t3 = (t * t * t);
+
+  return a + (-a * 3.0 + t * (3.0 * a - a * t)) * t
+      + (3.0 * b + t * (-6.0 * b + b * 3.0 * t)) * t
+      + (c * 3.0 - c * 3.0 * t) * t2
+      + d * t3;
+}
+
+
+function drawCurve() {
+
+  var c = document.getElementById("myCanvas");
+  var ctx = c.getContext("2d");
+
+
+  ctx.fillStyle = "#0000FF";
+
+  // Move to first point
+  ctx.beginPath();
+  ctx.moveTo(pointX[0], pointY[0]);
+
+  var cLen = 0.0;
+
+  for(i = 1; i < pointX.length; i ++) {
+
+    // Control point will be 1/3 of distance between two points
+    var ctlL = calcDistance(pointX[i - 1], pointY[i - 1], pointX[i], pointY[i]) / 3;
+    
+    var ctl1T = calcTheta(i - 1);
+    var ctl1F = (speeds[i - 1]) / ((speeds[i - 1] + speeds[i]) / 2);
+    var cPoint1X = pointX[i - 1] + (Math.cos(ctl1T) * ctlL * ctl1F);
+    var cPoint1Y = pointY[i - 1] + (Math.sin(ctl1T) * ctlL * ctl1F);
+
+    var ctl2T = calcTheta(i);
+    var ctl2F = (speeds[i]) / ((speeds[i - 1] + speeds[i]) / 2);
+    var cPoint2X = pointX[i] - (Math.cos(ctl2T) * ctlL * ctl2F);
+    var cPoint2Y = pointY[i] - (Math.sin(ctl2T) * ctlL * ctl2F);
+
+    ctx.bezierCurveTo(cPoint1X, cPoint1Y, cPoint2X, cPoint2Y, pointX[i], pointY[i]);
+
+    ctx.fillRect(cPoint1X, cPoint1Y, 4, 4);
+    ctx.fillRect(cPoint2X, cPoint2Y, 4, 4);
+
+
+    // Calculate curve length
+    var lastPX = pointX[i - 1];
+    var lastPY = pointY[i - 1];
+
+    for(t = 0.0; t < 1.0; t += 0.01) {
+      var pX = cubicN(t, pointX[i - 1], cPoint1X, cPoint2X, pointX[i]);
+      var pY = cubicN(t, pointY[i - 1], cPoint1Y, cPoint2Y, pointY[i]);
+
+      var pLen = calcDistance(lastPX, lastPY, pX, pY);
+      cLen += pLen;
+
+      lastPX = pX;
+      lastPY = pY;
+    }
+
+  }
+  ctx.stroke();
+  
+  ctx.fillStyle = "#FF0000";
+  for(i = 0; i < pointX.length; i ++) {
+    ctx.fillRect(pointX[i] - 4, pointY[i] - 4, 8, 8);
+  }
+
+  ctx.font = "10pt Courier";
+  ctx.fillStyle = "#000000";
+  ctx.fillText("Curve length: " + Math.round(cLen, 3), 300, 50);
+
+}
+
+var dragging = false;
+var startMX = 0.0;
+var startMY = 0.0;
+
+function mouseDown(evt) {
+  console.log("mx=" + evt.clientX + ";my=" + evt.clientY);
+  startMX = evt.clientX;
+  startMY = evt.clientY;
+
+  dragging = true;
+}
+
+function mouseMove(evt) {
+
+  if(dragging) {
+    var dMX = evt.clientX - startMX;
+    var dMY = evt.clientY - startMY;
+    console.log("dmx=" + dMX + ";dmy=" + dMY);
+    
+
+    var c = document.getElementById("myCanvas");
+    var ctx = c.getContext("2d");
+    ctx.translate(dMX, dMY);
+  }
+}
+
+function mouseUp(evt) {
+  dragging = false;
+
+  console.log("Repaint!");  
+  drawCurve();
+}
+</code></pre>
